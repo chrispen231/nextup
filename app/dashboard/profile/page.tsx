@@ -75,7 +75,7 @@ export default function ProfileEditorPage() {
           weight: meta.weight || '',
           preferredFoot: meta.preferred_foot || 'Right',
           organization: meta.organization || '',
-          license_number: meta.license_number || '',
+          licenseNumber: meta.license_number || '',
           avatarUrl: meta.avatar_url || '',
           coverUrl: meta.cover_url || '',
           leagueId: meta.league_id || '',
