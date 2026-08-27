@@ -16,10 +16,12 @@ export default function ProfileEditorPage() {
   const [clips, setClips] = useState<any[]>([]);
   const [message, setMessage] = useState<{ type: 'success' | 'error', text: string } | null>(null);
 
+  const [leagues, setLeagues] = useState<any[]>([]);
   const [formData, setFormData] = useState({
     displayName: '',
     email: '',
     bio: '',
+    gender: 'MALE',
     country: '',
     countyState: '',
     position: '',
@@ -31,6 +33,7 @@ export default function ProfileEditorPage() {
     licenseNumber: '',
     avatarUrl: '',
     coverUrl: '',
+    leagueId: '',
   });
 
   useEffect(() => {
@@ -49,12 +52,21 @@ export default function ProfileEditorPage() {
         .single();
 
       if (actorData) {
+        const recoveryProfile = user.user_metadata?.nextup_profile || {};
+        const existingMetadata = actorData.metadata || {};
+        const mergedMetadata = { ...recoveryProfile, ...existingMetadata };
+        const needsRecovery = Object.entries(recoveryProfile).some(([key, value]) => value && !existingMetadata[key]);
+        if (needsRecovery) {
+          await supabase.from('actors').update({ metadata: mergedMetadata }).eq('id', user.id);
+          actorData.metadata = mergedMetadata;
+        }
         setProfile(actorData);
-        const meta = actorData.metadata || {};
+        const meta = mergedMetadata;
         setFormData({
           displayName: actorData.display_name || '',
           email: actorData.email || '',
           bio: meta.bio || '',
+          gender: meta.gender || 'MALE',
           country: meta.country || '',
           countyState: meta.countyState || '',
           position: meta.position || '',
@@ -63,11 +75,16 @@ export default function ProfileEditorPage() {
           weight: meta.weight || '',
           preferredFoot: meta.preferred_foot || 'Right',
           organization: meta.organization || '',
-          licenseNumber: meta.license_number || '',
+          license_number: meta.license_number || '',
           avatarUrl: meta.avatar_url || '',
           coverUrl: meta.cover_url || '',
+          leagueId: meta.league_id || '',
         });
       }
+
+      // Fetch leagues for clubs
+      const { data: leaguesData } = await supabase.from('leagues').select('*').order('name');
+      if (leaguesData) setLeagues(leaguesData);
 
       // Fetch user's clips
       const { data: clipsData } = await supabase
@@ -97,6 +114,7 @@ export default function ProfileEditorPage() {
           metadata: {
             ...profile.metadata,
             bio: formData.bio,
+            gender: formData.gender,
             country: formData.country,
             countyState: formData.countyState,
             position: formData.position,
@@ -108,6 +126,7 @@ export default function ProfileEditorPage() {
             license_number: formData.licenseNumber,
             avatar_url: formData.avatarUrl,
             cover_url: formData.coverUrl,
+            league_id: formData.leagueId,
           }
         })
         .eq('id', user.id);
@@ -126,6 +145,25 @@ export default function ProfileEditorPage() {
       setTimeout(() => setMessage(null), 3000);
     } catch (err: any) {
       setMessage({ type: 'error', text: err.message || 'Failed to update profile' });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const requestVerification = async () => {
+    if (!profile || (profile.status !== 'UNVERIFIED' && profile.status !== 'REJECTED')) return;
+    setLoading(true);
+    setMessage(null);
+    try {
+      const { data, error } = await supabase.from('actors').update({
+        status: 'PENDING',
+        metadata: { ...(profile.metadata || {}), verification_note: null, verification_requested_at: new Date().toISOString() },
+      }).eq('id', user.id).select('*').single();
+      if (error) throw error;
+      setProfile(data);
+      setMessage({ type: 'success', text: 'Verification request submitted. An administrator will review your profile.' });
+    } catch (err: any) {
+      setMessage({ type: 'error', text: err.message || 'Failed to submit verification request' });
     } finally {
       setLoading(false);
     }
@@ -202,6 +240,23 @@ export default function ProfileEditorPage() {
               </div>
             )}
 
+            <section className="rounded-2xl border border-blue-100 dark:border-blue-900/40 bg-blue-50 dark:bg-blue-950/30 p-5">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-widest text-blue-600 dark:text-blue-400">Verification status</p>
+                  <p className="mt-2 text-lg font-extrabold text-gray-900 dark:text-white">{profile?.status || 'UNVERIFIED'}</p>
+                  <p className="mt-1 max-w-2xl text-sm text-gray-600 dark:text-gray-400">
+                    {profile?.status === 'VERIFIED' ? 'Your profile is verified and eligible for player recruitment features.' : profile?.status === 'PENDING' ? 'Your request is in the review queue. You can keep improving your profile while you wait.' : profile?.status === 'REJECTED' ? (profile?.metadata?.verification_note || 'Your request needs changes. Update your profile and submit it again.') : 'Complete your profile, then submit it for administrator review before applying to trials.'}
+                  </p>
+                </div>
+                {(profile?.status === 'UNVERIFIED' || profile?.status === 'REJECTED') && (
+                  <button type="button" onClick={requestVerification} disabled={loading} className="rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white transition-colors hover:bg-blue-700 disabled:opacity-60">
+                    {loading ? 'Submitting…' : 'Request verification'}
+                  </button>
+                )}
+              </div>
+            </section>
+
             {/* Basic Section */}
             <section className="space-y-6">
               <div className="flex items-center gap-2 text-blue-600 dark:text-blue-400 font-bold uppercase tracking-widest text-xs">
@@ -223,6 +278,34 @@ export default function ProfileEditorPage() {
                     {formData.email}
                   </div>
                 </div>
+                <div>
+                  <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-2">
+                    {role === 'CLUB' ? 'Club Category' : 'Gender'}
+                  </label>
+                  <select
+                    className="w-full px-5 py-4 bg-gray-50 dark:bg-gray-800 border-transparent dark:border-gray-700 rounded-2xl focus:bg-white dark:focus:bg-gray-900 focus:ring-2 focus:ring-blue-500 outline-none transition-all dark:text-white"
+                    value={formData.gender}
+                    onChange={(e) => setFormData({...formData, gender: e.target.value})}
+                  >
+                    <option value="MALE">{role === 'CLUB' ? 'Male Club' : 'Male'}</option>
+                    <option value="FEMALE">{role === 'CLUB' ? 'Female Club' : 'Female'}</option>
+                  </select>
+                </div>
+                {role === 'CLUB' && (
+                  <div>
+                    <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-2">Current League</label>
+                    <select
+                      className="w-full px-5 py-4 bg-gray-50 dark:bg-gray-800 border-transparent dark:border-gray-700 rounded-2xl focus:bg-white dark:focus:bg-gray-900 focus:ring-2 focus:ring-blue-500 outline-none transition-all dark:text-white"
+                      value={formData.leagueId}
+                      onChange={(e) => setFormData({...formData, leagueId: e.target.value})}
+                    >
+                      <option value="">Select League...</option>
+                      {leagues.map((l) => (
+                        <option key={l.id} value={l.id}>{l.name} ({l.gender})</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
               </div>
               <div>
                 <label className="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-2">Bio</label>

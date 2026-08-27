@@ -28,7 +28,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         .eq('id', user.id)
         .single();
       
-      if (actorData) setProfile(actorData);
+      if (!actorData) {
+        router.replace('/register');
+        return;
+      }
+
+      setProfile(actorData);
       setLoading(false);
     };
 
@@ -41,7 +46,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     </div>
   );
 
-  const role = profile?.role || user?.user_metadata?.role || 'PLAYER';
+  const role = profile.role;
 
   return (
     <div className="flex bg-gray-50 dark:bg-gray-950 min-h-screen transition-colors">

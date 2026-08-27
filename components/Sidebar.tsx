@@ -81,13 +81,15 @@ export default function Sidebar({ role, userId }: SidebarProps) {
   ];
 
   const roleSpecificLinks = getRoleSpecificLinks(role, userId);
-  const isActive = (href: string) => pathname === href;
+  const isActive = (href: string) => pathname === href || (href !== '/dashboard' && pathname.startsWith(`${href}/`));
 
   return (
     <>
       {/* Mobile Toggle */}
       <button 
-        className="md:hidden p-4 fixed top-0 left-0 z-[60] text-gray-600 dark:text-gray-400 bg-white/80 dark:bg-gray-900/80 backdrop-blur-md rounded-br-2xl border-r border-b border-gray-100 dark:border-gray-800 shadow-sm" 
+        aria-label={isOpen ? 'Close navigation menu' : 'Open navigation menu'}
+        aria-expanded={isOpen}
+        className="md:hidden h-[72px] w-[72px] p-0 fixed top-0 left-0 z-[60] flex items-center justify-center text-gray-600 dark:text-gray-400 bg-white dark:bg-gray-900" 
         onClick={() => setIsOpen(!isOpen)}
       >
         {isOpen ? <X size={24} /> : <Menu size={24} />}
@@ -97,10 +99,12 @@ export default function Sidebar({ role, userId }: SidebarProps) {
       {isOpen && <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-40 md:hidden animate-in fade-in duration-300" onClick={() => setIsOpen(false)} />}
 
       {/* Sidebar Navigation */}
-      <nav className={`fixed md:sticky top-0 left-0 h-screen bg-white dark:bg-gray-900 border-r border-gray-100 dark:border-gray-800 z-50 flex flex-col transition-all duration-500 ease-in-out ${isOpen ? 'translate-x-0 w-64' : '-translate-x-full md:translate-x-0'} ${isCollapsed ? 'md:w-24' : 'md:w-64'}`}>
+      <nav className={`fixed md:sticky top-0 left-0 h-screen bg-white dark:bg-gray-900 z-50 flex flex-col transition-all duration-500 ease-in-out ${isOpen ? 'translate-x-0 w-64' : '-translate-x-full md:translate-x-0'} ${isCollapsed ? 'md:w-24' : 'md:w-64'}`}>
         
         {/* Desktop Collapse Toggle */}
         <button 
+          aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          aria-expanded={!isCollapsed}
           onClick={toggleCollapse}
           className="hidden md:flex absolute -right-3 top-10 w-6 h-6 bg-blue-600 text-white rounded-full items-center justify-center shadow-lg hover:scale-110 transition-transform z-[60]"
         >
@@ -123,6 +127,7 @@ export default function Sidebar({ role, userId }: SidebarProps) {
                 key={item.name} 
                 href={item.href} 
                 onClick={() => setIsOpen(false)} 
+                aria-current={isActive(item.href) ? 'page' : undefined}
                 className={`flex items-center gap-3 p-3.5 rounded-2xl font-bold transition-all group relative ${isActive(item.href) ? 'bg-blue-600 text-white shadow-xl shadow-blue-500/20' : 'text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800/50 hover:text-blue-600 dark:hover:text-blue-400'}`}
               >
                 <div className={`flex items-center justify-center ${isCollapsed ? 'w-full' : ''}`}>
@@ -153,6 +158,7 @@ export default function Sidebar({ role, userId }: SidebarProps) {
                 key={item.name} 
                 href={item.href} 
                 onClick={() => setIsOpen(false)} 
+                aria-current={isActive(item.href) ? 'page' : undefined}
                 className={`flex items-center gap-3 p-3.5 rounded-2xl font-bold transition-all group relative ${isActive(item.href) ? 'bg-blue-600 text-white shadow-xl shadow-blue-500/20' : 'text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800/50 hover:text-blue-600 dark:hover:text-blue-400'}`}
               >
                 <div className={`flex items-center justify-center ${isCollapsed ? 'w-full' : ''}`}>
@@ -172,6 +178,7 @@ export default function Sidebar({ role, userId }: SidebarProps) {
 
         <div className="p-4 md:p-6 border-t border-gray-100 dark:border-gray-800">
           <button 
+            aria-label="Sign out"
             onClick={handleSignOut} 
             className={`flex w-full items-center gap-3 p-3.5 rounded-2xl text-gray-500 dark:text-gray-400 hover:bg-red-50 dark:hover:bg-red-950/30 hover:text-red-600 dark:hover:text-red-400 font-bold transition-all group relative`}
           >

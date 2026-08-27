@@ -21,12 +21,39 @@ export default function LoginPage() {
     setError(null);
 
     try {
-      const { error } = await supabase.auth.signInWithPassword({
+      const { data: authData, error } = await supabase.auth.signInWithPassword({
         email: formData.email,
         password: formData.password,
       });
 
       if (error) throw error;
+
+      // Reconcile onboarding data after email confirmation so the actor
+      // profile cannot remain empty after a successful login.
+      const authUser = authData.user;
+      const recoveryProfile = authUser?.user_metadata?.nextup_profile;
+      if (authUser && recoveryProfile) {
+        const { data: actor } = await supabase
+          .from('actors')
+          .select('metadata')
+          .eq('id', authUser.id)
+          .maybeSingle();
+
+        if (actor) {
+          const existingMetadata = actor.metadata || {};
+          const mergedMetadata = { ...recoveryProfile, ...existingMetadata };
+          await supabase.from('actors').update({ metadata: mergedMetadata }).eq('id', authUser.id);
+        } else {
+          await supabase.from('actors').insert({
+            id: authUser.id,
+            email: authUser.email || formData.email,
+            display_name: authUser.user_metadata?.display_name || formData.email.split('@')[0],
+            role: authUser.user_metadata?.role || 'PLAYER',
+            status: 'UNVERIFIED',
+            metadata: recoveryProfile,
+          });
+        }
+      }
 
       router.push('/dashboard');
     } catch (err: any) {

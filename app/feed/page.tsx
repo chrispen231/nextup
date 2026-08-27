@@ -36,6 +36,7 @@ interface Comment {
 }
 
 export default function FeedPage() {
+  const [genderFilter, setGenderFilter] = useState<'ALL' | 'MALE' | 'FEMALE'>('ALL');
   const [clips, setClips] = useState<Clip[]>([]);
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<any>(null);
@@ -57,12 +58,12 @@ export default function FeedPage() {
         setUserStatus(actor?.status || 'UNVERIFIED');
       }
 
-      await fetchClips();
+      await fetchClips(genderFilter);
       setLoading(false);
     };
 
     init();
-  }, []);
+  }, [genderFilter]);
 
   const canMessagePlayer = (playerId: string) => {
     if (!user || !role || userStatus !== 'VERIFIED') return false;
@@ -165,7 +166,7 @@ export default function FeedPage() {
       setNewComment({ ...newComment, [clipId]: '' });
 
       // Refresh clips to update comment count
-      await fetchClips();
+      await fetchClips(genderFilter);
 
       // Refresh comments for this clip
       await fetchComments(clipId);
@@ -221,48 +222,48 @@ export default function FeedPage() {
     }
   };
 
-  const fetchClips = async () => {
+  const fetchClips = async (filter: string = 'ALL') => {
     // Fetch clips with social data
-    const { data: clipsData, error } = await supabase
+    let query = supabase
       .from('clips')
       .select(`
         *,
-        player:player_id(*),
+        player:player_id!inner(*),
         likes:clip_likes(count),
         comments:clip_comments(count),
         shares:clip_shares(count)
-      `)
-      .order('created_at', { ascending: false });
+      `);
 
-    if (clipsData && user) {
+    if (filter !== 'ALL') {
+      query = query.eq('player.metadata->>gender', filter);
+    }
+
+    const { data: clipsData, error } = await query.order('created_at', { ascending: false });
+
+    if (clipsData) {
       // Check if current user liked each clip
       const clipsWithSocial = await Promise.all(
         clipsData.map(async (clip) => {
-          const { data: userLike } = await supabase
-            .from('clip_likes')
-            .select('id')
-            .eq('clip_id', clip.id)
-            .eq('user_id', user.id)
-            .single();
+          let userLiked = false;
+          if (user) {
+            const { data: userLike } = await supabase
+              .from('clip_likes')
+              .select('id')
+              .eq('clip_id', clip.id)
+              .eq('user_id', user.id)
+              .maybeSingle();
+            userLiked = !!userLike;
+          }
 
           return {
             ...clip,
             likes_count: clip.likes?.[0]?.count || 0,
             comments_count: clip.comments?.[0]?.count || 0,
             shares_count: clip.shares?.[0]?.count || 0,
-            user_liked: !!userLike,
+            user_liked: userLiked,
           };
         })
       );
-      setClips(clipsWithSocial);
-    } else if (clipsData) {
-      const clipsWithSocial = clipsData.map(clip => ({
-        ...clip,
-        likes_count: clip.likes?.[0]?.count || 0,
-        comments_count: clip.comments?.[0]?.count || 0,
-        shares_count: clip.shares?.[0]?.count || 0,
-        user_liked: false,
-      }));
       setClips(clipsWithSocial);
     }
   };
@@ -272,7 +273,25 @@ export default function FeedPage() {
       {user && <Sidebar role={role} userId={user.id} />}
       <main className="flex-1 py-8 px-4 sm:px-6 lg:px-8">
         <div className="max-w-xl mx-auto w-full">
-          <h1 className="text-2xl font-extrabold text-gray-900 dark:text-white mb-6">Feed</h1>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
+            <h1 className="text-2xl font-extrabold text-gray-900 dark:text-white">Feed</h1>
+            
+            <div className="flex p-1 bg-white dark:bg-gray-900 rounded-xl border border-gray-100 dark:border-gray-800 shadow-sm w-fit">
+              {(['ALL', 'MALE', 'FEMALE'] as const).map((f) => (
+                <button
+                  key={f}
+                  onClick={() => setGenderFilter(f)}
+                  className={`px-4 py-1.5 rounded-lg text-[10px] uppercase tracking-widest font-bold transition-all ${
+                    genderFilter === f
+                      ? 'bg-blue-600 text-white shadow-md'
+                      : 'text-gray-500 hover:bg-gray-50 dark:text-gray-400 dark:hover:bg-gray-800'
+                  }`}
+                >
+                  {f === 'ALL' ? 'All' : f === 'MALE' ? 'Men' : 'Women'}
+                </button>
+              ))}
+            </div>
+          </div>
           
           {loading ? (
             <div className="flex justify-center py-20">
@@ -333,6 +352,8 @@ export default function FeedPage() {
 
                     <div className="flex items-center gap-6 pt-4 border-t border-gray-100 dark:border-gray-800">
                       <button
+                        type="button"
+                        aria-label={`${clip.user_liked ? 'Unlike' : 'Like'} ${clip.title}`}
                         onClick={() => handleLike(clip.id)}
                         className={`flex items-center gap-1.5 transition-colors ${
                           clip.user_liked
@@ -344,6 +365,8 @@ export default function FeedPage() {
                         {clip.likes_count}
                       </button>
                       <button
+                        type="button"
+                        aria-label={`${showComments[clip.id] ? 'Hide' : 'Show'} comments for ${clip.title}`}
                         onClick={() => toggleComments(clip.id)}
                         className="flex items-center gap-1.5 text-gray-500 dark:text-gray-400 hover:text-blue-500 transition-colors"
                       >
@@ -351,6 +374,8 @@ export default function FeedPage() {
                         {clip.comments_count}
                       </button>
                       <button
+                        type="button"
+                        aria-label={`Share ${clip.title}`}
                         onClick={() => handleShare(clip.id)}
                         className="flex items-center gap-1.5 text-gray-500 dark:text-gray-400 hover:text-green-500 transition-colors"
                       >
@@ -392,6 +417,8 @@ export default function FeedPage() {
                                 className="flex-1 px-3 py-2 bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 dark:text-white"
                               />
                               <button
+                                type="button"
+                                aria-label="Send comment"
                                 onClick={() => handleComment(clip.id)}
                                 disabled={!newComment[clip.id]?.trim()}
                                 className="px-3 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"

@@ -14,11 +14,25 @@ export default function TrialDetailPage({ params }: { params: Promise<{ id: stri
   const [applying, setApplying] = useState(false);
   const [applied, setApplied] = useState(false);
   const [user, setUser] = useState<any>(null);
+  const [userRole, setUserRole] = useState<string | null>(null);
+  const [userStatus, setUserStatus] = useState<string | null>(null);
 
   useEffect(() => {
     const fetchData = async () => {
       const { data: { user } } = await supabase.auth.getUser();
       setUser(user);
+      let currentUserRole: string | null = null;
+
+      if (user) {
+        const { data: actor } = await supabase
+          .from('actors')
+          .select('role, status')
+          .eq('id', user.id)
+          .single();
+        currentUserRole = actor?.role || null;
+        setUserRole(currentUserRole);
+        setUserStatus(actor?.status || null);
+      }
 
       // Fetch trial data from Supabase
       const { data, error } = await supabase
@@ -31,7 +45,7 @@ export default function TrialDetailPage({ params }: { params: Promise<{ id: stri
         setTrial(data);
         
         // Check if user already applied
-        if (user && user.user_metadata.role === 'PLAYER') {
+        if (user && currentUserRole === 'PLAYER') {
           const { data: appData } = await supabase
             .from('trial_applications')
             .select('id')
@@ -54,8 +68,14 @@ export default function TrialDetailPage({ params }: { params: Promise<{ id: stri
       return;
     }
 
-    if (user.user_metadata.role !== 'PLAYER') {
+    if (userRole !== 'PLAYER') {
       alert('Only players can apply for trials.');
+      return;
+    }
+
+    if (userStatus !== 'VERIFIED') {
+      alert('Your player profile must be verified before applying for trials.');
+      router.push('/dashboard/profile');
       return;
     }
 

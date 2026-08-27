@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/infrastructure/database/supabase';
 import { User, Shield, Briefcase, Trophy, ArrowRight, ArrowLeft, Loader2 } from 'lucide-react';
@@ -14,11 +14,13 @@ export default function RegisterPage() {
   const [step, setStep] = useState<Step>('ROLE_SELECTION');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [leagues, setLeagues] = useState<any[]>([]);
   const [formData, setFormData] = useState({
     email: '',
     password: '',
     displayName: '',
     role: 'PLAYER' as Role,
+    gender: 'MALE',
     // Player specific
     position: '',
     dateOfBirth: '',
@@ -27,7 +29,18 @@ export default function RegisterPage() {
     licenseNumber: '',
     country: '',
     countyState: '',
+    // Club specific
+    clubGender: 'MALE',
+    leagueId: '',
   });
+
+  useEffect(() => {
+    const fetchLeagues = async () => {
+      const { data } = await supabase.from('leagues').select('*').order('name');
+      if (data) setLeagues(data);
+    };
+    fetchLeagues();
+  }, []);
 
   const roles = [
     { id: 'PLAYER', title: 'Player', icon: <Trophy />, desc: 'Showcase your talent to scouts and clubs.' },
@@ -48,28 +61,32 @@ export default function RegisterPage() {
 
     try {
       // 1. Sign up user with Supabase Auth
-const { data: authData, error: authError } = await supabase.auth.signUp({
-  email: formData.email,
-  password: formData.password,
-  options: {
-    data: {
-      display_name: formData.displayName,
-      role: formData.role,
-    }
-  }
-});
-
-if (authError) throw authError;
-
-// 2. Done — the trigger auto-creates the actors row
-// Just redirect or show a success message
-router.push('/dashboard');
+      const { data: authData, error: authError } = await supabase.auth.signUp({
+        email: formData.email,
+        password: formData.password,
+        options: {
+          data: {
+            display_name: formData.displayName,
+            role: formData.role,
+            // Recovery copy used if email confirmation delays profile creation.
+            nextup_profile: {
+              gender: formData.role === 'CLUB' ? formData.clubGender : formData.gender,
+              position: formData.position,
+              date_of_birth: formData.dateOfBirth,
+              organization: formData.organization,
+              license_number: formData.licenseNumber,
+              country: formData.country,
+              countyState: formData.countyState,
+              league_id: formData.role === 'CLUB' ? formData.leagueId : undefined,
+            },
+          }
+        }
+      });
 
       if (authError) throw authError;
 
       if (authData.user) {
         // 2. Create profile in our database (actors table)
-        // Note: We'll need to create this table in Supabase later
         const { error: profileError } = await supabase
           .from('actors')
           .insert([
@@ -80,12 +97,14 @@ router.push('/dashboard');
               role: formData.role,
               status: 'UNVERIFIED',
               metadata: {
+                gender: formData.role === 'CLUB' ? formData.clubGender : formData.gender,
                 position: formData.position,
                 date_of_birth: formData.dateOfBirth,
                 organization: formData.organization,
                 license_number: formData.licenseNumber,
                 country: formData.country,
                 countyState: formData.countyState,
+                league_id: formData.role === 'CLUB' ? formData.leagueId : undefined,
               }
             }
           ]);
@@ -186,6 +205,50 @@ router.push('/dashboard');
                 onChange={(e) => setFormData({ ...formData, password: e.target.value })}
               />
             </div>
+
+            {formData.role !== 'CLUB' && (
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Gender</label>
+                <select
+                  className="w-full px-4 py-3 rounded-xl border border-gray-200 outline-none"
+                  value={formData.gender}
+                  onChange={(e) => setFormData({ ...formData, gender: e.target.value })}
+                >
+                  <option value="MALE">Male</option>
+                  <option value="FEMALE">Female</option>
+                </select>
+              </div>
+            )}
+
+            {formData.role === 'CLUB' && (
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Club Category</label>
+                  <select
+                    className="w-full px-4 py-3 rounded-xl border border-gray-200 outline-none"
+                    value={formData.clubGender}
+                    onChange={(e) => setFormData({ ...formData, clubGender: e.target.value })}
+                  >
+                    <option value="MALE">Male Club</option>
+                    <option value="FEMALE">Female Club</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Current League</label>
+                  <select
+                    required
+                    className="w-full px-4 py-3 rounded-xl border border-gray-200 outline-none"
+                    value={formData.leagueId}
+                    onChange={(e) => setFormData({ ...formData, leagueId: e.target.value })}
+                  >
+                    <option value="">Select League...</option>
+                    {leagues.map((l) => (
+                      <option key={l.id} value={l.id}>{l.name} ({l.gender})</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            )}
 
             {formData.role === 'PLAYER' && (
               <div className="grid grid-cols-2 gap-4">

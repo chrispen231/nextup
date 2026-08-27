@@ -4,12 +4,14 @@ import { useEffect, useState } from 'react';
 import { supabase } from '@/infrastructure/database/supabase';
 import { Search, MapPin, Calendar, ArrowRight, Loader2 } from 'lucide-react';
 import Link from 'next/link';
+import Sidebar from '@/components/Sidebar';
 
 export default function TrialsPage() {
   const [trials, setTrials] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [userRole, setUserRole] = useState<string | null>(null);
+  const [userId, setUserId] = useState('');
 
   useEffect(() => {
     const fetchTrials = async () => {
@@ -23,6 +25,7 @@ export default function TrialsPage() {
 
       const { data: { user } } = await supabase.auth.getUser();
       if (user) {
+        setUserId(user.id);
         const { data: actor } = await supabase.from('actors').select('role').eq('id', user.id).single();
         if (actor) setUserRole(actor.role);
       }
@@ -40,7 +43,9 @@ export default function TrialsPage() {
   );
 
   return (
-    <div className="min-h-screen bg-gray-50 py-12 px-6">
+    <div className="flex min-h-screen bg-gray-50">
+      <Sidebar role={(userRole as 'PLAYER' | 'CLUB' | 'AGENT' | 'SCOUT' | 'ADMIN') || 'PLAYER'} userId={userId} />
+      <main className="min-w-0 flex-1 py-12 px-6">
       <div className="max-w-5xl mx-auto">
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-10 gap-4">
           <div>
@@ -110,6 +115,7 @@ export default function TrialsPage() {
           </div>
         )}
       </div>
+      </main>
     </div>
   );
 }

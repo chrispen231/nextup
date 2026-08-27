@@ -21,6 +21,7 @@ export default function PlayerProfilePage({ params }: { params: Promise<{ id: st
   const [userRole, setUserRole] = useState<string>('PLAYER');
   const [userStatus, setUserStatus] = useState<string>('UNVERIFIED');
   const [isFavorite, setIsFavorite] = useState(false);
+  const [leagues, setLeagues] = useState<any[]>([]);
 
   useEffect(() => {
     const fetchProfileData = async () => {
@@ -51,6 +52,10 @@ export default function PlayerProfilePage({ params }: { params: Promise<{ id: st
           if (clipsData) setClips(clipsData);
         }
       }
+
+      // Fetch leagues to resolve name
+      const { data: leaguesData } = await supabase.from('leagues').select('*');
+      if (leaguesData) setLeagues(leaguesData);
 
       // Check current user status
       const { data: { user } } = await supabase.auth.getUser();
@@ -214,8 +219,26 @@ export default function PlayerProfilePage({ params }: { params: Promise<{ id: st
                 
                 <div className="space-y-4 mb-8">
                   <div className="flex justify-between items-center text-sm">
+                    <span className="text-gray-400 dark:text-gray-500 font-medium">{player.role === 'CLUB' ? 'Club Category' : 'Gender'}</span>
+                    <span className="text-gray-900 dark:text-gray-200 font-bold uppercase">
+                      {player.role === 'CLUB' ? `${metadata.gender || 'MALE'} CLUB` : (metadata.gender || 'MALE')}
+                    </span>
+                  </div>
+                  <div className="flex justify-between items-center text-sm">
                     <span className="text-gray-400 dark:text-gray-500 font-medium">{player.role === 'CLUB' ? 'League' : 'Club'}</span>
-                    <span className="text-gray-900 dark:text-gray-200 font-bold">{metadata.organization || (player.role === 'CLUB' ? 'LFA Division' : 'Free Agent')}</span>
+                    <span className="text-gray-900 dark:text-gray-200 font-bold">
+                      {player.role === 'CLUB' 
+                        ? (
+                          <Link 
+                            href={`/lfa?leagueId=${metadata.league_id}`}
+                            className="text-blue-600 hover:underline"
+                          >
+                            {leagues.find(l => l.id === metadata.league_id)?.name || 'LFA Division'}
+                          </Link>
+                        )
+                        : (metadata.organization || 'Free Agent')
+                      }
+                    </span>
                   </div>
                   <div className="flex justify-between items-center text-sm">
                     <span className="text-gray-400 dark:text-gray-500 font-medium">Location</span>

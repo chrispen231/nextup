@@ -121,8 +121,23 @@ export default function AdminAuditPage() {
   };
 
   const verifyUser = async (id: string) => {
-    const { error } = await supabase.from('actors').update({ status: 'VERIFIED' }).eq('id', id);
-    if (!error) setUsers(users.map(u => u.id === id ? { ...u, status: 'VERIFIED' } : u));
+    const actor = users.find(u => u.id === id);
+    const { data, error } = await supabase.from('actors').update({
+      status: 'VERIFIED',
+      metadata: { ...(actor?.metadata || {}), verification_note: null, verified_at: new Date().toISOString(), verified_by: user?.id || null },
+    }).eq('id', id).select('*').single();
+    if (!error && data) setUsers(users.map(u => u.id === id ? data : u));
+  };
+
+  const rejectUser = async (id: string) => {
+    const reason = window.prompt('Why does this profile need changes?', 'Please complete the required profile details.')?.trim();
+    if (!reason) return;
+    const actor = users.find(u => u.id === id);
+    const { data, error } = await supabase.from('actors').update({
+      status: 'REJECTED',
+      metadata: { ...(actor?.metadata || {}), verification_note: reason, rejected_at: new Date().toISOString(), rejected_by: user?.id || null },
+    }).eq('id', id).select('*').single();
+    if (!error && data) setUsers(users.map(u => u.id === id ? data : u));
   };
 
   const handleCreateLeague = async () => {
@@ -249,16 +264,30 @@ export default function AdminAuditPage() {
                     </div>
                     <div>
                       <p className="font-bold text-gray-900 dark:text-white">{u.display_name}</p>
-                      <p className="text-xs text-gray-500 dark:text-gray-400 uppercase tracking-widest font-semibold">{u.role} • {u.status}</p>
+                      <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-gray-500 dark:text-gray-400 uppercase tracking-widest font-semibold">
+                        <span>{u.role}</span>
+                        <span>•</span>
+                        <span>{u.metadata?.gender || 'N/A'}</span>
+                        {u.role === 'CLUB' && u.metadata?.league_id && (
+                          <>
+                            <span>•</span>
+                            <span>{leagues.find(l => l.id === u.metadata.league_id)?.name || 'Unknown League'}</span>
+                          </>
+                        )}
+                        <span>•</span>
+                        <span className={u.status === 'VERIFIED' ? 'text-green-600' : 'text-yellow-600'}>{u.status}</span>
+                      </div>
                     </div>
                   </div>
                   {u.status !== 'VERIFIED' ? (
-                    <button 
-                      onClick={() => verifyUser(u.id)}
-                      className="bg-green-500 text-white px-6 py-2.5 rounded-xl font-bold text-sm hover:bg-green-600 shadow-lg shadow-green-500/20 flex items-center gap-2 transition-all active:scale-95"
-                    >
-                      <CheckCircle size={16} /> Verify
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button onClick={() => verifyUser(u.id)} className="bg-green-500 text-white px-4 py-2.5 rounded-xl font-bold text-sm hover:bg-green-600 shadow-lg shadow-green-500/20 flex items-center gap-2 transition-all active:scale-95">
+                        <CheckCircle size={16} /> Verify
+                      </button>
+                      <button onClick={() => rejectUser(u.id)} className="bg-red-50 dark:bg-red-500/10 text-red-600 dark:text-red-400 px-4 py-2.5 rounded-xl font-bold text-sm hover:bg-red-100 dark:hover:bg-red-500/20 transition-all">
+                        Reject
+                      </button>
+                    </div>
                   ) : (
                     <span className="text-green-500 font-bold text-sm flex items-center gap-2 bg-green-50 dark:bg-green-500/10 px-4 py-2 rounded-xl">
                       <CheckCircle size={16} /> Verified

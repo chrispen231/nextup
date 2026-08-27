@@ -15,6 +15,8 @@ export default function DashboardPage() {
   const [myApplications, setMyApplications] = useState<any[]>([]);
   const [fetchingData, setFetchingData] = useState(false);
 
+  const [recommendedTrials, setRecommendedTrials] = useState<any[]>([]);
+
   useEffect(() => {
     const initDashboard = async () => {
       const { data: { user } } = await supabase.auth.getUser();
@@ -38,7 +40,7 @@ export default function DashboardPage() {
       setLoading(false);
       
       setFetchingData(true);
-      const userRole = actorData?.role || user.user_metadata.role;
+      const userRole = actorData?.role;
       
       if (userRole === 'CLUB') {
         const { data } = await supabase
@@ -48,12 +50,29 @@ export default function DashboardPage() {
           .order('created_at', { ascending: false });
         if (data) setMyTrials(data);
       } else if (userRole === 'PLAYER') {
-        const { data } = await supabase
+        // Fetch applications
+        const { data: apps } = await supabase
           .from('trial_applications')
           .select('*, trials(*, club:club_id(display_name))')
           .eq('player_id', user.id)
           .order('created_at', { ascending: false });
-        if (data) setMyApplications(data);
+        if (apps) setMyApplications(apps);
+
+        // Fetch recommendations
+        const playerGender = actorData?.metadata?.gender || 'MALE';
+        const playerLeagueId = actorData?.metadata?.league_id;
+
+        let query = supabase
+          .from('trials')
+          .select('*, club:club_id!inner(*)')
+          .eq('club.metadata->>gender', playerGender)
+          .eq('status', 'OPEN')
+          .limit(5);
+        
+        // If they are in a league, try to find trials in that league first, but don't strictly enforce if none found
+        // For now, just filtering by gender is a huge win.
+        const { data: recs } = await query.order('created_at', { ascending: false });
+        if (recs) setRecommendedTrials(recs);
       }
       setFetchingData(false);
     };
@@ -77,7 +96,7 @@ export default function DashboardPage() {
     }
   };
 
-  const role = profile?.role || user?.user_metadata?.role;
+  const role = profile?.role;
   const displayName = profile?.display_name || user?.user_metadata?.display_name || 'User';
   const status = profile?.status || 'UNVERIFIED';
 
@@ -206,9 +225,29 @@ export default function DashboardPage() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
           <div className="bg-white dark:bg-gray-900 rounded-3xl p-8 border border-gray-100 dark:border-gray-800 shadow-sm transition-colors">
             <h3 className="font-bold text-gray-900 dark:text-white mb-4">Recommended Trials</h3>
-            <div className="text-sm text-gray-500 dark:text-gray-400 text-center py-10 border-2 border-dashed border-gray-100 dark:border-gray-800 rounded-2xl">
-              Coming soon...
-            </div>
+            {fetchingData ? (
+              <div className="flex justify-center py-10"><Loader2 className="animate-spin text-blue-600" /></div>
+            ) : recommendedTrials.length > 0 ? (
+              <div className="space-y-4">
+                {recommendedTrials.map(trial => (
+                  <Link 
+                    key={trial.id} 
+                    href={`/trials/${trial.id}`}
+                    className="flex items-center justify-between p-4 bg-gray-50 dark:bg-gray-800/50 rounded-2xl border border-gray-100 dark:border-gray-800 hover:border-blue-500 transition-all group"
+                  >
+                    <div>
+                      <h4 className="font-bold text-gray-900 dark:text-white group-hover:text-blue-600 transition-colors">{trial.title}</h4>
+                      <p className="text-xs text-gray-500 dark:text-gray-400">{trial.club?.display_name} • {new Date(trial.trial_date).toLocaleDateString()}</p>
+                    </div>
+                    <ArrowRight size={16} className="text-gray-300 group-hover:text-blue-600 transition-colors" />
+                  </Link>
+                ))}
+              </div>
+            ) : (
+              <div className="text-sm text-gray-500 dark:text-gray-400 text-center py-10 border-2 border-dashed border-gray-100 dark:border-gray-800 rounded-2xl">
+                {role === 'PLAYER' ? 'No trials matching your profile found.' : 'Sign in as a player to see recommendations.'}
+              </div>
+            )}
           </div>
           <div className="bg-white dark:bg-gray-900 rounded-3xl p-8 border border-gray-100 dark:border-gray-800 shadow-sm transition-colors">
             <h3 className="font-bold text-gray-900 dark:text-white mb-4">Recent Notifications</h3>
